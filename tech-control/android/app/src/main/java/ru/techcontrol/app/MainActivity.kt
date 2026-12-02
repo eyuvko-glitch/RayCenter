@@ -172,7 +172,7 @@ private fun TechControlApp() {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Технический контроль") }, actions = {
+        TopAppBar(title = { Text("Техконтроль") }, actions = {
             TextButton(onClick = { showPlanner = !showPlanner; showHistory = false; showSettings = false }) { Text(if (showPlanner) "Отчёт" else "Задачи") }
             TextButton(onClick = { showHistory = !showHistory; showSettings = false; showPlanner = false; historyRefresh++ }) { Text(if (showHistory) "Отчёт" else "История") }
             TextButton(onClick = { showSettings = !showSettings; showHistory = false; showPlanner = false }) { Text("Настройки") }
