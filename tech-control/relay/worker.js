@@ -44,6 +44,72 @@ function authorized(request, expected) {
   return diff === 0;
 }
 
+
+function validTaskText(value, max) {
+  const text = String(value || "").trim();
+  return text.length > 0 && text.length <= max ? text : null;
+}
+
+async function handleTasks(request, env, url) {
+  if (!env.DB) return json({ ok: false, error: "Не подключена база задач (D1)" }, 503);
+
+  if (request.method === "GET" && url.pathname === "/api/tasks") {
+    const employee = String(url.searchParams.get("employee") || "").trim();
+    if (!employee || employee.length > 120) return json({ ok: false, error: "Укажите ФИО сотрудника" }, 400);
+    const result = await env.DB.prepare(
+      "SELECT id, title, description, object, assignee, due_at, priority, status, completion_note, created_at, updated_at, completed_at FROM tasks WHERE assignee = ? ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'NEW' THEN 1 WHEN 'DONE' THEN 2 ELSE 3 END, due_at ASC"
+    ).bind(employee).all();
+    return json({ ok: true, tasks: result.results || [] });
+  }
+
+  if (request.method !== "POST") return json({ ok: false, error: "Not found" }, 404);
+  const incoming = await request.json();
+
+  if (url.pathname === "/api/tasks/create") {
+    if (!authorized(request, env.TASK_MANAGER_PIN)) {
+      return json({ ok: false, error: "Создавать задачи может только руководитель" }, 403);
+    }
+    const title = validTaskText(incoming.title, 160);
+    const description = String(incoming.description || "").trim().slice(0, 4000);
+    const object = String(incoming.object || "").trim();
+    const assignee = validTaskText(incoming.assignee, 120);
+    const dueAt = String(incoming.due_at || "").trim();
+    const priority = String(incoming.priority || "NORMAL");
+    const allowedObjects = ["ОРВХ", "ЭЛ70", "ЭЛ19"];
+    const allowedPriorities = ["LOW", "NORMAL", "HIGH", "URGENT"];
+    if (!title || !assignee || !allowedObjects.includes(object) ||
+        !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(dueAt) || !allowedPriorities.includes(priority)) {
+      return json({ ok: false, error: "Проверьте название, объект, исполнителя, срок и приоритет" }, 400);
+    }
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO tasks (id, title, description, object, assignee, due_at, priority, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?)"
+    ).bind(id, title, description, object, assignee, dueAt, priority, now, now).run();
+    return json({ ok: true, task_id: id });
+  }
+
+  if (url.pathname === "/api/tasks/update") {
+    const id = String(incoming.id || "").trim();
+    const employee = String(incoming.employee || "").trim();
+    const status = String(incoming.status || "").trim();
+    const note = String(incoming.completion_note || "").trim().slice(0, 4000);
+    if (!id || !employee || !["NEW", "IN_PROGRESS", "DONE"].includes(status)) {
+      return json({ ok: false, error: "Некорректные данные задачи" }, 400);
+    }
+    const task = await env.DB.prepare("SELECT id, assignee FROM tasks WHERE id = ?").bind(id).first();
+    if (!task) return json({ ok: false, error: "Задача не найдена" }, 404);
+    if (task.assignee !== employee) return json({ ok: false, error: "Эта задача назначена другому сотруднику" }, 403);
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE tasks SET status = ?, completion_note = ?, updated_at = ?, completed_at = ? WHERE id = ? AND assignee = ?"
+    ).bind(status, note, now, status === "DONE" ? now : null, id, employee).run();
+    return json({ ok: true, task_id: id });
+  }
+
+  return json({ ok: false, error: "Not found" }, 404);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -51,6 +117,16 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "tech-control-relay" });
     }
+    if (url.pathname.startsWith("/api/tasks")) {
+      if (!authorized(request, env.APP_KEY)) {
+        return json({ ok: false, error: "Неверный ключ доступа" }, 401);
+      }
+      try { return await handleTasks(request, env, url); }
+      catch (error) {
+        return json({ ok: false, error: error instanceof Error ? error.message : "Ошибка работы с задачами" }, 500);
+      }
+    }
+
     if (request.method !== "POST" || !["/api/report", "/api/attendance"].includes(url.pathname)) {
       return json({ ok: false, error: "Not found" }, 404);
     }
