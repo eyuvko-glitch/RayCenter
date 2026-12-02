@@ -139,6 +139,10 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "tech-control-relay" });
     }
+    // Диагностический маршрут: проверяет быстрый возврат HTTP-ответа без Telegram и D1.
+    if (request.method === "GET" && url.pathname === "/api/ping") {
+      return json({ ok: true, service: "tech-control-relay", test: "ping" });
+    }
     if (url.pathname.startsWith("/api/tasks")) {
       if (!authorized(request, env.APP_KEY)) {
         return json({ ok: false, error: "Неверный ключ доступа" }, 401);
