@@ -195,7 +195,7 @@ internal fun TaskPlannerScreen(
                         color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     )
                     if (task.optString("description").isNotBlank()) Text(task.optString("description"))
-                    if (!completed) {
+                    if (!completed && managerPin.isBlank()) {
                         OutlinedTextField(
                             value = noteByTask[id] ?: "",
                             onValueChange = { noteByTask = noteByTask + (id to it) },
