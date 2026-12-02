@@ -65,7 +65,11 @@ async function handleTasks(request, env, url) {
 
   if (request.method === "GET" && url.pathname === "/api/tasks") {
     const columns = "id, title, description, object, assignee, due_at, priority, status, completion_note, created_at, updated_at, completed_at";
-    if (secretHeaderMatches(request.headers.get("x-manager-pin") || "", env.TASK_MANAGER_PIN)) {
+    const managerPin = request.headers.get("x-manager-pin") || "";
+    if (managerPin) {
+      if (!secretHeaderMatches(managerPin, env.TASK_MANAGER_PIN)) {
+        return json({ ok: false, error: "Неверный PIN руководителя" }, 403);
+      }
       const result = await env.DB.prepare(
         `SELECT ${columns} FROM tasks ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'NEW' THEN 1 WHEN 'DONE' THEN 2 ELSE 3 END, due_at ASC`
       ).all();
@@ -114,9 +118,10 @@ async function handleTasks(request, env, url) {
     if (!id || !employee || !["NEW", "IN_PROGRESS", "DONE"].includes(status)) {
       return json({ ok: false, error: "Некорректные данные задачи" }, 400);
     }
-    const task = await env.DB.prepare("SELECT id, assignee FROM tasks WHERE id = ?").bind(id).first();
+    const task = await env.DB.prepare("SELECT id, assignee, status FROM tasks WHERE id = ?").bind(id).first();
     if (!task) return json({ ok: false, error: "Задача не найдена" }, 404);
     if (task.assignee !== employee) return json({ ok: false, error: "Эта задача назначена другому сотруднику" }, 403);
+    if (task.status === "DONE") return json({ ok: false, error: "Выполненная задача уже закрыта" }, 409);
     const now = new Date().toISOString();
     await env.DB.prepare(
       "UPDATE tasks SET status = ?, completion_note = ?, updated_at = ?, completed_at = ? WHERE id = ? AND assignee = ?"
