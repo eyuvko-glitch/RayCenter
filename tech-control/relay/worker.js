@@ -64,10 +64,17 @@ async function handleTasks(request, env, url) {
   if (!env.DB) return json({ ok: false, error: "Не подключена база задач (D1)" }, 503);
 
   if (request.method === "GET" && url.pathname === "/api/tasks") {
+    const columns = "id, title, description, object, assignee, due_at, priority, status, completion_note, created_at, updated_at, completed_at";
+    if (secretHeaderMatches(request.headers.get("x-manager-pin") || "", env.TASK_MANAGER_PIN)) {
+      const result = await env.DB.prepare(
+        `SELECT ${columns} FROM tasks ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'NEW' THEN 1 WHEN 'DONE' THEN 2 ELSE 3 END, due_at ASC`
+      ).all();
+      return json({ ok: true, tasks: result.results || [] });
+    }
     const employee = String(url.searchParams.get("employee") || "").trim();
     if (!employee || employee.length > 120) return json({ ok: false, error: "Укажите ФИО сотрудника" }, 400);
     const result = await env.DB.prepare(
-      "SELECT id, title, description, object, assignee, due_at, priority, status, completion_note, created_at, updated_at, completed_at FROM tasks WHERE assignee = ? ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'NEW' THEN 1 WHEN 'DONE' THEN 2 ELSE 3 END, due_at ASC"
+      `SELECT ${columns} FROM tasks WHERE assignee = ? ORDER BY CASE status WHEN 'IN_PROGRESS' THEN 0 WHEN 'NEW' THEN 1 WHEN 'DONE' THEN 2 ELSE 3 END, due_at ASC`
     ).bind(employee).all();
     return json({ ok: true, tasks: result.results || [] });
   }
