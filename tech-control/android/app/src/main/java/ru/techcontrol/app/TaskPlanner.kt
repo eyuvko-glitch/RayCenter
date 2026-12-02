@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -205,12 +206,12 @@ internal fun TaskPlannerScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 enabled = !loading && status != "IN_PROGRESS",
-                                onClick = { updateTask(id, employee, "IN_PROGRESS", noteByTask[id] ?: "", endpoint, appKey, { loading = it }, { message = it }, { refresh() }) },
+                                onClick = { updateTask(scope, id, employee, "IN_PROGRESS", noteByTask[id] ?: "", endpoint, appKey, { loading = it }, { message = it }, { refresh() }) },
                                 modifier = Modifier.weight(1f)
                             ) { Text("В работу") }
                             Button(
                                 enabled = !loading,
-                                onClick = { updateTask(id, employee, "DONE", noteByTask[id] ?: "", endpoint, appKey, { loading = it }, { message = it }, { refresh() }) },
+                                onClick = { updateTask(scope, id, employee, "DONE", noteByTask[id] ?: "", endpoint, appKey, { loading = it }, { message = it }, { refresh() }) },
                                 modifier = Modifier.weight(1f)
                             ) { Text("Выполнено") }
                         }
@@ -225,6 +226,7 @@ internal fun TaskPlannerScreen(
 }
 
 private fun updateTask(
+    scope: CoroutineScope,
     id: String,
     employee: String,
     status: String,
@@ -236,7 +238,7 @@ private fun updateTask(
     refresh: () -> Unit
 ) {
     setLoading(true)
-    kotlinx.coroutines.GlobalScope.launch(Dispatchers.Main) {
+    scope.launch {
         try {
             withContext(Dispatchers.IO) {
                 PlannerApi(endpoint, appKey).update(id, employee, status, note)
