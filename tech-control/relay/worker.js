@@ -45,6 +45,16 @@ function authorized(request, expected) {
 }
 
 
+function secretHeaderMatches(supplied, expected) {
+  if (!expected) return false;
+  const a = new TextEncoder().encode(supplied);
+  const b = new TextEncoder().encode(expected);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
 function validTaskText(value, max) {
   const text = String(value || "").trim();
   return text.length > 0 && text.length <= max ? text : null;
@@ -66,7 +76,7 @@ async function handleTasks(request, env, url) {
   const incoming = await request.json();
 
   if (url.pathname === "/api/tasks/create") {
-    if (!authorized(request, env.TASK_MANAGER_PIN)) {
+    if (!secretHeaderMatches(request.headers.get("x-manager-pin") || "", env.TASK_MANAGER_PIN)) {
       return json({ ok: false, error: "Создавать задачи может только руководитель" }, 403);
     }
     const title = validTaskText(incoming.title, 160);
