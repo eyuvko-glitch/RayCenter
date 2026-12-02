@@ -130,6 +130,8 @@ private fun TechControlApp() {
     var priority by remember { mutableStateOf(prefs.getString("draft_priority", "Обычный") ?: "Обычный") }
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showPlanner by remember { mutableStateOf(false) }
+    var managerPin by remember { mutableStateOf(prefs.getString("manager_pin", "") ?: "") }
     var arrivalTime by remember { mutableStateOf("") }
     var departureTime by remember { mutableStateOf("") }
     var shiftActive by remember { mutableStateOf(prefs.getBoolean("shift_active", false)) }
@@ -166,13 +168,14 @@ private fun TechControlApp() {
 
     fun saveSettings() {
         prefs.edit().putString("employee", employee.trim()).putString("relay_url", relayUrl.trim())
-            .putString("app_key", appKey.trim()).apply()
+            .putString("app_key", appKey.trim()).putString("manager_pin", managerPin.trim()).apply()
     }
 
     Scaffold(topBar = {
         TopAppBar(title = { Text("Технический контроль") }, actions = {
-            TextButton(onClick = { showHistory = !showHistory; showSettings = false; historyRefresh++ }) { Text(if (showHistory) "Отчёт" else "История") }
-            TextButton(onClick = { showSettings = !showSettings; showHistory = false }) { Text("Настройки") }
+            TextButton(onClick = { showPlanner = !showPlanner; showHistory = false; showSettings = false }) { Text(if (showPlanner) "Отчёт" else "Задачи") }
+            TextButton(onClick = { showHistory = !showHistory; showSettings = false; showPlanner = false; historyRefresh++ }) { Text(if (showHistory) "Отчёт" else "История") }
+            TextButton(onClick = { showSettings = !showSettings; showHistory = false; showPlanner = false }) { Text("Настройки") }
         })
     }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -201,6 +204,7 @@ private fun TechControlApp() {
                 OutlinedTextField(value = employee, onValueChange = { employee = it }, label = { Text("ФИО сотрудника") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = relayUrl, onValueChange = { relayUrl = it }, label = { Text("Адрес сервера отправки") }, placeholder = { Text("https://ваш-сервер.workers.dev") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = appKey, onValueChange = { appKey = it }, label = { Text("Ключ доступа приложения") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = managerPin, onValueChange = { managerPin = it }, label = { Text("PIN руководителя (только на телефоне руководителя)") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 Button(onClick = { saveSettings(); status = "Настройки сохранены на этом телефоне"; showSettings = false }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки") }
                 Text("Токен Telegram и ID группы будут храниться только на сервере. В приложение вводятся адрес сервера и отдельный ключ доступа.", style = MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
@@ -248,6 +252,8 @@ private fun TechControlApp() {
                     Text(formatted + " — приход: " + data.optString("arrival", "не отмечен") +
                         "; уход: " + data.optString("departure", "не отмечен"))
                 }
+            } else if (showPlanner) {
+                TaskPlannerScreen(endpoint = relayUrl, appKey = appKey, employee = employee, managerPin = managerPin)
             } else if (!showSettings) {
                 Text("Учёт рабочего времени", style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
