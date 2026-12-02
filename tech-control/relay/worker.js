@@ -99,7 +99,7 @@ async function handleTasks(request, env, url) {
     const allowedObjects = ["ОРВХ", "ЭЛ70", "ЭЛ19"];
     const allowedPriorities = ["LOW", "NORMAL", "HIGH", "URGENT"];
     if (!title || !assignee || !allowedObjects.includes(object) ||
-        !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(dueAt) || !allowedPriorities.includes(priority)) {
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dueAt) || !allowedPriorities.includes(priority)) {
       return json({ ok: false, error: "Проверьте название, объект, исполнителя, срок и приоритет" }, 400);
     }
     const id = crypto.randomUUID();
