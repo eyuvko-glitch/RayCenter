@@ -133,7 +133,7 @@ async function handleTasks(request, env, url) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/health") {
@@ -197,10 +197,10 @@ export default {
           return json({ ok: false, error: telegramResult.description || `Telegram API HTTP ${telegramResponse.status}` }, 502);
         }
         const result = { ok: true, request_id: requestId };
-        // Сначала подтверждаем успешную отправку; сохранение защиты от дублей — в фоне.
-        ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(result), {
+        // Сохраняем успешную отметку до отправки подтверждения приложению — как в рабочей версии Worker.
+        await cache.put(cacheKey, new Response(JSON.stringify(result), {
           status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=86400" }
-        })));
+        }));
         return json(result);
       }
 
