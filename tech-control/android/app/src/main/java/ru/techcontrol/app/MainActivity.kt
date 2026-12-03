@@ -453,7 +453,7 @@ private class TelegramRelayApi(private val context: Context, private val endpoin
             .header("Authorization", "Bearer $appKey")
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
+        NetworkDiagnostics.execute(client, request) { response ->
             val raw = response.body?.string().orEmpty()
             val json = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
             if (!response.isSuccessful || !json.optBoolean("ok", false)) {
@@ -490,14 +490,14 @@ private class TelegramRelayApi(private val context: Context, private val endpoin
             .header("Authorization", "Bearer $appKey")
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
+        NetworkDiagnostics.execute(client, request) { response ->
             val raw = response.body?.string().orEmpty()
             val json = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
             if (!response.isSuccessful || !json.optBoolean("ok", false)) {
                 val reason = json.optString("error").ifBlank { raw.take(400) }
                 throw IllegalStateException("Сервер ${response.code}: $reason")
             }
-            return reportText
+            reportText
         }
     }
 }
