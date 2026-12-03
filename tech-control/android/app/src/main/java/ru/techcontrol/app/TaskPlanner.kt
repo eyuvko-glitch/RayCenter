@@ -1,11 +1,14 @@
 package ru.techcontrol.app
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +42,18 @@ internal fun TaskPlannerScreen(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Нажмите «Обновить», чтобы загрузить задачи.") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val canCreate = !loading && endpoint.startsWith("https://") && appKey.isNotBlank() &&
+        managerPin.isNotBlank() && title.isNotBlank() && assignee.isNotBlank() && dueAt.isNotBlank()
+    val missingFields = buildList {
+        if (title.isBlank()) add("название")
+        if (assignee.isBlank()) add("ФИО исполнителя")
+        if (dueAt.isBlank()) add("срок")
+        if (!endpoint.startsWith("https://")) add("HTTPS-адрес сервера")
+        if (appKey.isBlank()) add("ключ доступа")
+        if (managerPin.isBlank()) add("PIN руководителя")
+    }
 
     fun refresh() {
         if (endpoint.isBlank() || appKey.isBlank() || employee.isBlank()) {
@@ -112,13 +127,44 @@ internal fun TaskPlannerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            OutlinedTextField(
-                value = dueAt,
-                onValueChange = { dueAt = it },
-                label = { Text("Срок: ГГГГ-ММ-ДДTЧЧ:ММ") },
-                placeholder = { Text("2026-12-10T17:00") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+            OutlinedButton(
+                onClick = {
+                    val now = Calendar.getInstance()
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, day ->
+                            val selected = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, year)
+                                set(Calendar.MONTH, month)
+                                set(Calendar.DAY_OF_MONTH, day)
+                            }
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    selected.set(Calendar.HOUR_OF_DAY, hour)
+                                    selected.set(Calendar.MINUTE, minute)
+                                    selected.set(Calendar.SECOND, 0)
+                                    selected.set(Calendar.MILLISECOND, 0)
+                                    dueAt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US)
+                                        .format(selected.time)
+                                },
+                                17, 0, true
+                            ).show()
+                        },
+                        now.get(Calendar.YEAR),
+                        now.get(Calendar.MONTH),
+                        now.get(Calendar.DAY_OF_MONTH)
+                    ).apply {
+                        datePicker.minDate = System.currentTimeMillis() - 86400000L
+                    }.show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (dueAt.isBlank()) "Выбрать дату и время срока" else "Изменить срок")
+            }
+            Text(
+                if (dueAt.isBlank()) "Срок не выбран" else "Срок: " + dueAt.replace("T", " "),
+                style = MaterialTheme.typography.bodySmall
             )
             Text("Приоритет")
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -152,11 +198,13 @@ internal fun TaskPlannerScreen(
                         }
                     }
                 },
-                enabled = !loading && endpoint.startsWith("https://") && appKey.isNotBlank() &&
-                    managerPin.isNotBlank() && title.isNotBlank() && assignee.isNotBlank() &&
-                    dueAt.matches(Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}""")),
+                enabled = canCreate,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Создать задачу и назначить") }
+            if (!canCreate && !loading) {
+                Text("Для создания заполните: " + missingFields.joinToString(", ") + ".",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
 
         HorizontalDivider()
