@@ -265,21 +265,19 @@ private class PlannerApi(private val endpoint: String, private val appKey: Strin
         .header("Authorization", "Bearer " + appKey)
 
     private fun parse(response: okhttp3.Response): JSONObject {
-        response.use {
-            val raw = it.body?.string().orEmpty()
-            val data = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
-            if (!it.isSuccessful || !data.optBoolean("ok", false)) {
-                throw IllegalStateException(data.optString("error").ifBlank { "HTTP " + it.code })
-            }
-            return data
+        val raw = response.body?.string().orEmpty()
+        val data = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+        if (!response.isSuccessful || !data.optBoolean("ok", false)) {
+            throw IllegalStateException(data.optString("error").ifBlank { "HTTP " + response.code })
         }
+        return data
     }
 
     fun list(employee: String, managerPin: String): List<JSONObject> {
         val url = endpoint.trimEnd('/') + "/api/tasks?employee=" + URLEncoder.encode(employee, "UTF-8")
         val builder = Request.Builder().url(url).header("Authorization", "Bearer " + appKey)
         if (managerPin.isNotBlank()) builder.header("X-Manager-Pin", managerPin)
-        val data = parse(client.newCall(builder.get().build()).execute())
+        val data = NetworkDiagnostics.execute(client, builder.get().build()) { parse(it) }
         val array = data.optJSONArray("tasks") ?: JSONArray()
         return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
     }
@@ -296,7 +294,7 @@ private class PlannerApi(private val endpoint: String, private val appKey: Strin
         val req = request("/api/tasks/create").header("X-Manager-Pin", pin)
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        parse(client.newCall(req).execute())
+        NetworkDiagnostics.execute(client, req) { parse(it) }
     }
 
     fun update(id: String, employee: String, status: String, note: String) {
@@ -309,6 +307,6 @@ private class PlannerApi(private val endpoint: String, private val appKey: Strin
         val req = request("/api/tasks/update")
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        parse(client.newCall(req).execute())
+        NetworkDiagnostics.execute(client, req) { parse(it) }
     }
 }
